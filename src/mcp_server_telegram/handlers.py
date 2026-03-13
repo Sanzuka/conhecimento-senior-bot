@@ -74,23 +74,58 @@ def _md_to_html(text: str) -> str:
     return t
 
 def _truncate(text: str, max_len: int = 4000) -> str:
-    """
-    Trunca o texto respeitando o limite do Telegram.
-    CORREÇÃO: fecha tags HTML abertas antes do corte para não quebrar o parser.
-    """
+    """Função legada para truncar se necessário."""
     if len(text) <= max_len:
         return text
-
     truncated = text[:max_len]
-
-    # Fecha tags abertas simples que o Telegram usa
     for tag in ("b", "i", "code", "pre"):
         open_count = truncated.count(f"<{tag}>") + truncated.count(f"<{tag} ")
         close_count = truncated.count(f"</{tag}>")
         for _ in range(open_count - close_count):
             truncated += f"</{tag}>"
-
     return truncated + "\n\n<b>... (truncado)</b>"
+
+async def _reply_long(update: Update, text: str, title: str = "") -> None:
+    """Envia mensagens longas dividindo em partes de 4000 caracteres."""
+    MAX_LEN = 4000
+    
+    # Se couber em uma, manda normal
+    if len(text) <= MAX_LEN:
+        await update.effective_message.reply_text(
+            f"{title}\n\n{text}" if title else text,
+            parse_mode=ParseMode.HTML
+        )
+        return
+
+    # Divide em chunks
+    full_text = f"{title}\n\n{text}" if title else text
+    curr = full_text
+    
+    while curr:
+        if len(curr) <= MAX_LEN:
+            chunk = curr
+            curr = ""
+        else:
+            # Tenta quebrar em newline para ficar bonito
+            split_idx = curr.rfind("\n", 0, MAX_LEN)
+            if split_idx == -1 or split_idx < 1000: # Se não houver newline ou for muito cedo
+                split_idx = MAX_LEN
+            
+            chunk = curr[:split_idx]
+            curr = curr[split_idx:].strip()
+
+        # Fecha tags HTML abertas no chunk para não quebrar o Telegram
+        for tag in ("b", "i", "code", "pre"):
+            open_tags = chunk.count(f"<{tag}>") + chunk.count(f"<{tag} ")
+            close_tags = chunk.count(f"</{tag}>")
+            if open_tags > close_tags:
+                chunk += f"</{tag}>"
+                # Reabre no próximo se houver
+                if curr:
+                    curr = f"<{tag}>" + curr
+
+        await update.effective_message.reply_text(chunk, parse_mode=ParseMode.HTML)
+        await asyncio.sleep(0.5) # Evita flood limit
 
 async def _get_client() -> NotebookLMClient:
     """Retorna cliente autenticado. Deve ser usado com 'async with'."""
@@ -340,10 +375,9 @@ async def cmd_perguntar_alias(update: Update, context: ContextTypes.DEFAULT_TYPE
             result = await client.chat.ask(nb_id, question)
 
         resp_html = _md_to_html(result.answer)
-        await msg.edit_text(
-            f"💡 <b>Insight:</b>\n\n{_truncate(resp_html)}",
-            parse_mode=ParseMode.HTML,
-        )
+        # Deleta a mensagem de busca e manda a resposta real (que pode ser longa)
+        await msg.delete()
+        await _reply_long(update, resp_html, title="💡 <b>Insight:</b>")
     except Exception as e:
         logger.exception("Erro ao perguntar")
         await msg.edit_text(
@@ -366,16 +400,18 @@ async def cmd_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         out_path = os.path.join(context.bot_data["download_dir"], f"quiz_{nb_id}_{ts}.md")
         async with await _get_client() as client:
             task = await client.artifacts.generate_quiz(nb_id)
+            if not task.task_id:
+                await msg.edit_text("❌ Falha ao iniciar geração do Quiz.")
+                return
             await client.artifacts.wait_for_completion(nb_id, task.task_id, timeout=900.0)
             path = await client.artifacts.download_quiz(nb_id, out_path, output_format="markdown")
 
         with open(path, "r", encoding="utf-8") as f:
             content = f.read()
 
-        await update.effective_message.reply_text(
-            f"✅ <b>Seu Quiz está pronto!</b>\n\n{_truncate(_md_to_html(content))}",
-            parse_mode=ParseMode.HTML,
-        )
+        # Deleta msg de espera e manda o conteúdo particionado
+        await msg.delete()
+        await _reply_long(update, _md_to_html(content), title="✅ <b>Seu Quiz está pronto!</b>")
         # CORREÇÃO: usa 'with' para garantir fechamento do file handle
         with open(path, "rb") as doc_file:
             await update.effective_message.reply_document(
@@ -407,6 +443,9 @@ async def cmd_audio(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         out_path = os.path.join(context.bot_data["download_dir"], f"audio_{nb_id}_{ts}.wav")
         async with await _get_client() as client:
             task = await client.artifacts.generate_audio(nb_id)
+            if not task.task_id:
+                await msg.edit_text("❌ O NotebookLM não iniciou a geração do áudio. Tente novamente em instantes.")
+                return
             await client.artifacts.wait_for_completion(nb_id, task.task_id, timeout=900.0)
             path = await client.artifacts.download_audio(nb_id, out_path)
 
@@ -442,16 +481,17 @@ async def cmd_flashcards(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         out_path = os.path.join(context.bot_data["download_dir"], f"flash_{nb_id}_{ts}.md")
         async with await _get_client() as client:
             task = await client.artifacts.generate_flashcards(nb_id)
+            if not task.task_id:
+                await msg.edit_text("❌ Falha ao iniciar geração dos Flashcards. Verifique se o caderno contém fontes válidas.")
+                return
             await client.artifacts.wait_for_completion(nb_id, task.task_id, timeout=900.0)
             path = await client.artifacts.download_flashcards(nb_id, out_path, output_format="markdown")
 
         with open(path, "r", encoding="utf-8") as f:
             content = f.read()
 
-        await update.effective_message.reply_text(
-            f"✅ <b>Flashcards:</b>\n\n{_truncate(_md_to_html(content))}",
-            parse_mode=ParseMode.HTML,
-        )
+        await msg.delete()
+        await _reply_long(update, _md_to_html(content), title="✅ <b>Flashcards:</b>")
         # CORREÇÃO: usa 'with' para garantir fechamento do file handle
         with open(path, "rb") as doc_file:
             await update.effective_message.reply_document(
@@ -484,7 +524,21 @@ async def cmd_infografico(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         out_path = os.path.join(context.bot_data["download_dir"], f"info_{nb_id}_{ts}.png")
         async with await _get_client() as client:
             task = await client.artifacts.generate_infographic(nb_id)
-            await client.artifacts.wait_for_completion(nb_id, task.task_id, timeout=900.0)
+            
+            task_id = task.task_id
+            if not task_id:
+                # Tentar encontrar um infográfico recém-criado como fallback (Google retorna null às vezes)
+                await msg.edit_text("⏳ Geração iniciada, mas o ID não foi retornado. Buscando na lista...")
+                await asyncio.sleep(8)
+                arts = await client.artifacts.list_infographics(nb_id)
+                if arts:
+                    # O mais provável é o último da lista ser o novo
+                    task_id = arts[-1].id
+                else:
+                    await msg.edit_text("❌ O NotebookLM não confirmou a criação do infográfico.")
+                    return
+
+            await client.artifacts.wait_for_completion(nb_id, task_id, timeout=900.0)
             path = await client.artifacts.download_infographic(nb_id, out_path)
 
         # CORREÇÃO: usa 'with' para garantir fechamento do file handle
