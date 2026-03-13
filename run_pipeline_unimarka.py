@@ -64,7 +64,7 @@ async def main():
         print("   - Quiz...")
         try:
             q_stat = await client.artifacts.generate_quiz(nb.id) # difficulty medium
-            await client.artifacts.wait_for_completion(nb.id, q_stat.task_id)
+            await client.artifacts.wait_for_completion(nb.id, q_stat.task_id, timeout=900.0)
             await client.artifacts.download_quiz(nb.id, f"{OUT_DIR}/06_pre_call_quiz.md", output_format="markdown")
         except Exception as e:
             print(f"Quiz failed: {e}")
@@ -72,7 +72,7 @@ async def main():
         print("   - Flashcards...")
         try:
             f_stat = await client.artifacts.generate_flashcards(nb.id)
-            await client.artifacts.wait_for_completion(nb.id, f_stat.task_id)
+            await client.artifacts.wait_for_completion(nb.id, f_stat.task_id, timeout=900.0)
             await client.artifacts.download_flashcards(nb.id, f"{OUT_DIR}/07_flashcards.md", output_format="markdown")
         except Exception as e:
             print(f"Flashcards failed: {e}")

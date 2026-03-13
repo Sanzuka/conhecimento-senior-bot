@@ -1,0 +1,452 @@
+"""
+Handlers de comandos do bot Telegram para o NotebookLM.
+
+Cada handler recebe:
+    - update: objeto Update do python-telegram-bot
+    - context: objeto ContextTypes.DEFAULT_TYPE
+
+Todos os handlers são protegidos pelo middleware de autenticação.
+"""
+
+import logging
+import os
+import re
+import tempfile
+
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.constants import ParseMode
+from telegram.ext import ContextTypes
+
+from notebooklm import NotebookLMClient
+
+logger = logging.getLogger(__name__)
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Utilitários internos
+# ──────────────────────────────────────────────────────────────────────────────
+
+def _escape_md(text: str) -> str:
+    """Escapa caracteres especiais do MarkdownV2 do Telegram."""
+    special = r"_*[]()~`>#+-=|{}.!"
+    return re.sub(r"([" + re.escape(special) + r"])", r"\\\1", str(text))
+
+
+def _truncate(text: str, max_len: int = 3800) -> str:
+    """Trunca texto longo com aviso."""
+    if len(text) <= max_len:
+        return text
+    return text[:max_len] + "\n\n…_(mensagem truncada — muito longa para o Telegram)_"
+
+
+async def _reply(update: Update, text: str, parse_mode: str = None) -> None:
+    """Envia resposta, tratando mensagens longas."""
+    message = update.effective_message
+    if not message:
+        return
+    try:
+        await message.reply_text(_truncate(text), parse_mode=parse_mode)
+    except Exception as e:
+        logger.warning("Falha ao enviar com parse_mode=%s: %s. Enviando texto puro.", parse_mode, e)
+        await message.reply_text(_truncate(text))
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# /start — Mensagem de boas-vindas
+# ──────────────────────────────────────────────────────────────────────────────
+
+async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Exibe mensagem de boas-vindas e lista de comandos."""
+    user = update.effective_user
+    welcome = (
+        f"👋 Olá, *{user.first_name}*!\n\n"
+        "Sou o seu assistente do *NotebookLM* no Telegram.\n\n"
+        "📋 *Comandos disponíveis:*\n\n"
+        "📚 *Notebooks*\n"
+        "  /listar — Lista todos os notebooks\n"
+        "  /criar \\<título\\> — Cria um novo notebook\n\n"
+        "💬 *Perguntas*\n"
+        "  /perguntar \\<id\\> \\<pergunta\\> — Faz uma pergunta ao notebook\n\n"
+        "📎 *Fontes*\n"
+        "  /addurl \\<id\\> \\<url\\> — Adiciona uma URL como fonte\n"
+        "  /addtexto \\<id\\> \\<título\\>\\|\\<texto\\> — Adiciona texto como fonte\n\n"
+        "🎨 *Gerar Artefatos*\n"
+        "  /audio \\<id\\> — Gera podcast em áudio \\(~3\\-5 min\\)\n"
+        "  /quiz \\<id\\> — Gera quiz com 10 perguntas\n"
+        "  /flashcards \\<id\\> — Gera flashcards de estudo\n"
+        "  /infografico \\<id\\> — Gera infográfico visual\n\n"
+        "ℹ️ /ajuda — Exibe esta mensagem"
+    )
+    await _reply(update, welcome, parse_mode=ParseMode.MARKDOWN_V2)
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# /listar — Lista notebooks
+# ──────────────────────────────────────────────────────────────────────────────
+
+async def cmd_listar(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Lista todos os notebooks do usuário."""
+    msg = await update.effective_message.reply_text("🔍 Buscando notebooks...")
+    try:
+        async with await NotebookLMClient.from_storage() as client:
+            notebooks = await client.notebooks.list()
+
+        if not notebooks:
+            await msg.edit_text(
+                "📭 Nenhum notebook encontrado.\n\n"
+                "Use /criar <título> para criar o seu primeiro notebook."
+            )
+            return
+
+        lines = ["📚 *Seus Notebooks:*\n"]
+        for i, nb in enumerate(notebooks, 1):
+            nb_id = _escape_md(nb.id)
+            title = _escape_md(nb.title or "Sem título")
+            lines.append(f"{i}\\. *{title}*\n   `{nb_id}`\n")
+
+        lines.append("\n💡 _Use o ID para perguntar ou gerar artefatos_")
+        await msg.edit_text("\n".join(lines), parse_mode=ParseMode.MARKDOWN_V2)
+
+    except Exception as e:
+        logger.error("Erro ao listar notebooks: %s", e)
+        await msg.edit_text(f"❌ Erro ao listar notebooks:\n{e}")
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# /criar — Cria notebook
+# ──────────────────────────────────────────────────────────────────────────────
+
+async def cmd_criar(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Cria um novo notebook. Uso: /criar <título>"""
+    if not context.args:
+        await _reply(update, "⚠️ Uso: /criar <título>\n\nExemplo: /criar Meu Projeto 2026")
+        return
+
+    title = " ".join(context.args)
+    msg = await update.effective_message.reply_text(f"⏳ Criando notebook *{title}*...", parse_mode=ParseMode.MARKDOWN_V2)
+
+    try:
+        async with await NotebookLMClient.from_storage() as client:
+            nb = await client.notebooks.create(title)
+
+        nb_id = _escape_md(nb.id)
+        nb_title = _escape_md(nb.title)
+        await msg.edit_text(
+            f"✅ Notebook criado\\!\n\n"
+            f"📓 *{nb_title}*\n"
+            f"🆔 `{nb_id}`",
+            parse_mode=ParseMode.MARKDOWN_V2,
+        )
+    except Exception as e:
+        logger.error("Erro ao criar notebook: %s", e)
+        await msg.edit_text(f"❌ Erro ao criar notebook:\n{e}")
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# /perguntar — Faz pergunta ao notebook
+# ──────────────────────────────────────────────────────────────────────────────
+
+async def cmd_perguntar(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Faz uma pergunta ao notebook. Uso: /perguntar <id> <pergunta>"""
+    if not context.args or len(context.args) < 2:
+        await _reply(
+            update,
+            "⚠️ Uso: /perguntar <id> <pergunta>\n\n"
+            "Exemplo: /perguntar abc123 Quais são os pontos principais?",
+        )
+        return
+
+    notebook_id = context.args[0]
+    question = " ".join(context.args[1:])
+
+    msg = await update.effective_message.reply_text(
+        f"🤔 Consultando notebook...\n_Pergunta: {question}_",
+        parse_mode=ParseMode.MARKDOWN_V2,
+    )
+
+    try:
+        async with await NotebookLMClient.from_storage() as client:
+            result = await client.chat.ask(notebook_id, question)
+
+        answer = result.answer if hasattr(result, "answer") else str(result)
+        response = f"💡 *Resposta:*\n\n{answer}"
+        await msg.edit_text(_truncate(response), parse_mode=ParseMode.MARKDOWN_V2)
+
+    except Exception as e:
+        logger.error("Erro ao perguntar: %s", e)
+        await msg.edit_text(f"❌ Erro ao consultar notebook:\n{e}")
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# /addurl — Adiciona URL como fonte
+# ──────────────────────────────────────────────────────────────────────────────
+
+async def cmd_addurl(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Adiciona uma URL como fonte. Uso: /addurl <id> <url>"""
+    if not context.args or len(context.args) < 2:
+        await _reply(
+            update,
+            "⚠️ Uso: /addurl <id> <url>\n\n"
+            "Exemplo: /addurl abc123 https://example.com/artigo",
+        )
+        return
+
+    notebook_id = context.args[0]
+    url = context.args[1]
+
+    msg = await update.effective_message.reply_text(
+        f"⏳ Adicionando URL como fonte...\n`{url}`",
+        parse_mode=ParseMode.MARKDOWN_V2,
+    )
+
+    try:
+        async with await NotebookLMClient.from_storage() as client:
+            await client.sources.add_url(notebook_id, url, wait=True)
+
+        safe_url = _escape_md(url)
+        await msg.edit_text(
+            f"✅ URL adicionada com sucesso\\!\n\n🔗 `{safe_url}`",
+            parse_mode=ParseMode.MARKDOWN_V2,
+        )
+    except Exception as e:
+        logger.error("Erro ao adicionar URL: %s", e)
+        await msg.edit_text(f"❌ Erro ao adicionar URL:\n{e}")
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# /addtexto — Adiciona texto como fonte
+# ──────────────────────────────────────────────────────────────────────────────
+
+async def cmd_addtexto(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Adiciona texto como fonte. Uso: /addtexto <id> <título>|<texto>"""
+    if not context.args or len(context.args) < 2:
+        await _reply(
+            update,
+            "⚠️ Uso: /addtexto <id> <título>|<texto>\n\n"
+            "Exemplo: /addtexto abc123 Resumo|Este é o conteúdo do documento...",
+        )
+        return
+
+    notebook_id = context.args[0]
+    rest = " ".join(context.args[1:])
+
+    if "|" not in rest:
+        await _reply(
+            update,
+            "⚠️ Formato inválido. Use: /addtexto <id> <título>|<texto>\n\n"
+            "O separador '|' é obrigatório entre o título e o conteúdo.",
+        )
+        return
+
+    title, _, text = rest.partition("|")
+    title = title.strip()
+    text = text.strip()
+
+    if not title or not text:
+        await _reply(update, "⚠️ Título e texto não podem estar vazios.")
+        return
+
+    msg = await update.effective_message.reply_text(
+        f"⏳ Adicionando documento *{_escape_md(title)}*...",
+        parse_mode=ParseMode.MARKDOWN_V2,
+    )
+
+    try:
+        async with await NotebookLMClient.from_storage() as client:
+            await client.sources.add_text(notebook_id, title, text, wait=True)
+
+        await msg.edit_text(
+            f"✅ Documento adicionado\\!\n\n📄 *{_escape_md(title)}*",
+            parse_mode=ParseMode.MARKDOWN_V2,
+        )
+    except Exception as e:
+        logger.error("Erro ao adicionar texto: %s", e)
+        await msg.edit_text(f"❌ Erro ao adicionar texto:\n{e}")
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# /audio — Gera podcast em áudio
+# ──────────────────────────────────────────────────────────────────────────────
+
+async def cmd_audio(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Gera e envia podcast em áudio. Uso: /audio <id>"""
+    if not context.args:
+        await _reply(update, "⚠️ Uso: /audio <id>\n\nExemplo: /audio abc123")
+        return
+
+    notebook_id = context.args[0]
+    download_dir = context.bot_data.get("download_dir", tempfile.gettempdir())
+
+    msg = await update.effective_message.reply_text(
+        "🎙️ Gerando podcast em áudio...\n⏳ _Isso pode levar 3\\-5 minutos_",
+        parse_mode=ParseMode.MARKDOWN_V2,
+    )
+
+    try:
+        output_path = os.path.join(download_dir, f"audio_{notebook_id}.wav")
+        async with await NotebookLMClient.from_storage() as client:
+            stat = await client.artifacts.generate_audio(notebook_id)
+            await client.artifacts.wait_for_completion(notebook_id, stat.task_id)
+            path = await client.artifacts.download_audio(notebook_id, output_path)
+
+        await msg.edit_text("✅ Áudio gerado! Enviando arquivo...")
+        with open(path, "rb") as audio_file:
+            await update.effective_message.reply_audio(
+                audio=audio_file,
+                title=f"NotebookLM Podcast - {notebook_id[:8]}",
+                caption="🎙️ Podcast gerado pelo NotebookLM",
+            )
+        await msg.delete()
+
+    except Exception as e:
+        logger.error("Erro ao gerar áudio: %s", e)
+        await msg.edit_text(f"❌ Erro ao gerar áudio:\n{e}")
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# /quiz — Gera quiz
+# ──────────────────────────────────────────────────────────────────────────────
+
+async def cmd_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Gera quiz com 10 perguntas. Uso: /quiz <id>"""
+    if not context.args:
+        await _reply(update, "⚠️ Uso: /quiz <id>\n\nExemplo: /quiz abc123")
+        return
+
+    notebook_id = context.args[0]
+    download_dir = context.bot_data.get("download_dir", tempfile.gettempdir())
+
+    msg = await update.effective_message.reply_text(
+        "📝 Gerando quiz...\n⏳ _Aguarde um momento_",
+        parse_mode=ParseMode.MARKDOWN_V2,
+    )
+
+    try:
+        output_path = os.path.join(download_dir, f"quiz_{notebook_id}.md")
+        async with await NotebookLMClient.from_storage() as client:
+            stat = await client.artifacts.generate_quiz(notebook_id)
+            await client.artifacts.wait_for_completion(notebook_id, stat.task_id)
+            path = await client.artifacts.download_quiz(notebook_id, output_path, output_format="markdown")
+
+        with open(path, "r", encoding="utf-8") as f:
+            content = f.read()
+
+        await msg.edit_text("✅ Quiz gerado! Enviando...")
+        # Envia como documento e também exibe parte no chat
+        with open(path, "rb") as doc:
+            await update.effective_message.reply_document(
+                document=doc,
+                filename=f"quiz_{notebook_id[:8]}.md",
+                caption="📝 Quiz gerado pelo NotebookLM",
+            )
+        # Preview das primeiras questões
+        preview = _truncate(content, 2000)
+        await update.effective_message.reply_text(f"📋 *Preview do Quiz:*\n\n{preview}", parse_mode=ParseMode.MARKDOWN_V2)
+        await msg.delete()
+
+    except Exception as e:
+        logger.error("Erro ao gerar quiz: %s", e)
+        await msg.edit_text(f"❌ Erro ao gerar quiz:\n{e}")
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# /flashcards — Gera flashcards
+# ──────────────────────────────────────────────────────────────────────────────
+
+async def cmd_flashcards(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Gera flashcards de estudo. Uso: /flashcards <id>"""
+    if not context.args:
+        await _reply(update, "⚠️ Uso: /flashcards <id>\n\nExemplo: /flashcards abc123")
+        return
+
+    notebook_id = context.args[0]
+    download_dir = context.bot_data.get("download_dir", tempfile.gettempdir())
+
+    msg = await update.effective_message.reply_text(
+        "🃏 Gerando flashcards...\n⏳ _Aguarde um momento_",
+        parse_mode=ParseMode.MARKDOWN_V2,
+    )
+
+    try:
+        output_path = os.path.join(download_dir, f"flashcards_{notebook_id}.md")
+        async with await NotebookLMClient.from_storage() as client:
+            stat = await client.artifacts.generate_flashcards(notebook_id)
+            await client.artifacts.wait_for_completion(notebook_id, stat.task_id)
+            path = await client.artifacts.download_flashcards(notebook_id, output_path, output_format="markdown")
+
+        with open(path, "r", encoding="utf-8") as f:
+            content = f.read()
+
+        await msg.edit_text("✅ Flashcards gerados! Enviando...")
+        with open(path, "rb") as doc:
+            await update.effective_message.reply_document(
+                document=doc,
+                filename=f"flashcards_{notebook_id[:8]}.md",
+                caption="🃏 Flashcards gerados pelo NotebookLM",
+            )
+        preview = _truncate(content, 2000)
+        await update.effective_message.reply_text(f"📋 *Preview dos Flashcards:*\n\n{preview}", parse_mode=ParseMode.MARKDOWN_V2)
+        await msg.delete()
+
+    except Exception as e:
+        logger.error("Erro ao gerar flashcards: %s", e)
+        await msg.edit_text(f"❌ Erro ao gerar flashcards:\n{e}")
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# /infografico — Gera infográfico
+# ──────────────────────────────────────────────────────────────────────────────
+
+async def cmd_infografico(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Gera infográfico visual. Uso: /infografico <id>"""
+    if not context.args:
+        await _reply(update, "⚠️ Uso: /infografico <id>\n\nExemplo: /infografico abc123")
+        return
+
+    notebook_id = context.args[0]
+    download_dir = context.bot_data.get("download_dir", tempfile.gettempdir())
+
+    msg = await update.effective_message.reply_text(
+        "🖼️ Gerando infográfico...\n⏳ _Aguarde um momento_",
+        parse_mode=ParseMode.MARKDOWN_V2,
+    )
+
+    try:
+        output_path = os.path.join(download_dir, f"infographic_{notebook_id}.png")
+        async with await NotebookLMClient.from_storage() as client:
+            stat = await client.artifacts.generate_infographic(notebook_id)
+            await client.artifacts.wait_for_completion(notebook_id, stat.task_id)
+            path = await client.artifacts.download_infographic(notebook_id, output_path)
+
+        await msg.edit_text("✅ Infográfico gerado! Enviando...")
+        with open(path, "rb") as img:
+            await update.effective_message.reply_photo(
+                photo=img,
+                caption="🖼️ Infográfico gerado pelo NotebookLM",
+            )
+        await msg.delete()
+
+    except Exception as e:
+        logger.error("Erro ao gerar infográfico: %s", e)
+        await msg.edit_text(f"❌ Erro ao gerar infográfico:\n{e}")
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# /ajuda — Help
+# ──────────────────────────────────────────────────────────────────────────────
+
+async def cmd_ajuda(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Exibe a mensagem de ajuda."""
+    await cmd_start(update, context)
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Handler para mensagens não reconhecidas
+# ──────────────────────────────────────────────────────────────────────────────
+
+async def handle_unknown(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Responde a comandos desconhecidos."""
+    await _reply(
+        update,
+        "❓ Comando não reconhecido.\n\n"
+        "Use /ajuda para ver todos os comandos disponíveis.",
+    )
