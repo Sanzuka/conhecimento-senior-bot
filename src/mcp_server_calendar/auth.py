@@ -7,9 +7,9 @@ Fluxo de autenticação:
     3. Próximas vezes: usa token salvo (refresh automático)
 """
 
-import json
 import logging
 import os
+import stat
 from pathlib import Path
 
 from google.auth.transport.requests import Request
@@ -101,8 +101,9 @@ class CalendarAuth:
     def _save_token(self) -> None:
         """Salva o token renovado no disco."""
         self.token_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.token_path, "w") as f:
+        with open(self.token_path, "w", encoding="utf-8") as f:
             f.write(self._creds.to_json())
+        os.chmod(self.token_path, stat.S_IRUSR | stat.S_IWUSR)
 
     @classmethod
     def is_configured(cls) -> bool:
@@ -122,5 +123,5 @@ if __name__ == "__main__":
     print("🔐 Iniciando configuração do Google Calendar...")
     auth = CalendarAuth()
     creds = auth.get_credentials()
-    print(f"✅ Autenticação concluída!")
+    print("✅ Autenticação concluída!")
     print(f"   Token salvo em: {TOKEN_FILE}")

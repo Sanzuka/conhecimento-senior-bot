@@ -22,8 +22,8 @@ import httpx
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src"))
 
-from mcp_server_calendar.calendar_client import GoogleCalendarClient, CalendarEvent
 from mcp_server_calendar.auth import CalendarAuth
+from mcp_server_calendar.calendar_client import CalendarEvent, GoogleCalendarClient
 from notebooklm import NotebookLMClient
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -61,10 +61,10 @@ def find_matching_notebook(meeting_title: str, notebooks: list) -> object | None
     Compara o título da reunião com os títulos dos notebooks.
     """
     title_lower = meeting_title.lower()
-    
+
     # Keywords a ignorar (reuniões genéricas)
     ignore_words = {"reunião", "meeting", "call", "sync", "check-in", "standup", "1:1"}
-    
+
     # Verifica correspondência direta
     for nb in notebooks:
         nb_title = (nb.title or "").lower()
@@ -86,14 +86,14 @@ async def generate_meeting_prep(
         questions = [
             f"Quais são os 3 pontos mais importantes para abordar na reunião com {event.title}?",
         ]
-        
+
         result = await client.chat.ask(notebook_id, questions[0])
         answer = result.answer if hasattr(result, "answer") else str(result)
-        
+
         # Trunca resposta longa
         if len(answer) > 600:
             answer = answer[:600] + "…"
-        
+
         return answer
     except Exception as e:
         logger.warning("Erro ao gerar prep para %s: %s", event.title, e)

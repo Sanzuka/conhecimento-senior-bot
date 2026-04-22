@@ -105,6 +105,19 @@ pip install git+https://github.com/teng-lin/notebooklm-py@main
 
 ⚠️ The main branch may contain unstable changes. Use PyPI releases for production.
 
+### Local Dev Bootstrap (recommended)
+
+To run lint/tests reliably in a clean environment:
+
+```bash
+# 1) Install project + dev dependencies from lockfile
+uv sync --extra dev
+
+# 2) Run quality checks
+make lint
+make test-unit
+```
+
 ## Quick Start
 
 <p align="center">

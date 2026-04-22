@@ -1,5 +1,5 @@
 import asyncio
-import os
+
 from notebooklm import NotebookLMClient
 
 notebook_id = "9f3fff78-3e8f-43b8-98cc-6d931998fb94"

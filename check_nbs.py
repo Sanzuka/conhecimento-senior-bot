@@ -1,6 +1,7 @@
 import asyncio
-import json
+
 from notebooklm import NotebookLMClient
+
 
 async def main():
     async with await NotebookLMClient.from_storage() as client:

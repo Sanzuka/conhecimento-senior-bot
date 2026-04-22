@@ -19,8 +19,8 @@ from fastmcp import FastMCP
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from mcp_server_calendar.calendar_client import GoogleCalendarClient
 from mcp_server_calendar.auth import CalendarAuth
+from mcp_server_calendar.calendar_client import GoogleCalendarClient
 
 logger = logging.getLogger(__name__)
 BRAZIL_TZ = ZoneInfo("America/Sao_Paulo")

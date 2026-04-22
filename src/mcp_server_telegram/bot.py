@@ -2,23 +2,23 @@
 Classe principal do bot Telegram para o NotebookLM.
 """
 
-import logging
 import html
+import logging
+from collections.abc import Callable
 from functools import wraps
-from typing import Callable
 
 from telegram import Update
 from telegram.ext import (
     Application,
+    CallbackQueryHandler,
     CommandHandler,
     ContextTypes,
     MessageHandler,
-    CallbackQueryHandler,
     filters,
 )
 
-from .config import BotConfig
 from . import handlers
+from .config import BotConfig
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +83,7 @@ class TelegramNotebookBot:
 
         # Handler para comandos desconhecidos
         app.add_handler(MessageHandler(filters.COMMAND, self._wrap(handlers.handle_unknown)))
-        
+
         return app
 
     def run(self) -> None:

@@ -1,5 +1,5 @@
-import asyncio
 from fastmcp import FastMCP
+
 from notebooklm import NotebookLMClient
 
 mcp = FastMCP("NotebookLM")
