@@ -35,11 +35,11 @@ class BotConfig:
 
         try:
             allowed_ids = [int(uid.strip()) for uid in raw_ids.split(",") if uid.strip()]
-        except ValueError:
+        except ValueError as err:
             raise ValueError(
                 f"ALLOWED_USER_IDS contém valores inválidos: '{raw_ids}'. "
                 "Use apenas números inteiros separados por vírgula."
-            )
+            ) from err
 
         if not allowed_ids:
             raise ValueError("ALLOWED_USER_IDS está vazia após parse.")

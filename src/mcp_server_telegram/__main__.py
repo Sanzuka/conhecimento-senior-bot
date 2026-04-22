@@ -3,7 +3,6 @@ Ponto de entrada para execução como módulo:
     python3 -m mcp_server_telegram
 """
 
-import asyncio
 import logging
 import sys
 

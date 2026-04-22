@@ -1,5 +1,7 @@
 import asyncio
+
 from notebooklm import NotebookLMClient
+
 
 async def test():
     try:

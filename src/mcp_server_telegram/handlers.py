@@ -2,19 +2,19 @@
 Handlers de comandos do bot Telegram para o NotebookLM.
 """
 
+import asyncio
+import html
 import logging
 import os
 import re
-import html
-import asyncio
 from datetime import datetime
-from typing import Optional
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
 from notebooklm import NotebookLMClient
+
 try:
     from duckduckgo_search import DDGS
 except ImportError:
@@ -88,7 +88,7 @@ def _truncate(text: str, max_len: int = 4000) -> str:
 async def _reply_long(update: Update, text: str, title: str = "") -> None:
     """Envia mensagens longas dividindo em partes de 4000 caracteres."""
     MAX_LEN = 4000
-    
+
     # Se couber em uma, manda normal
     if len(text) <= MAX_LEN:
         await update.effective_message.reply_text(
@@ -100,7 +100,7 @@ async def _reply_long(update: Update, text: str, title: str = "") -> None:
     # Divide em chunks
     full_text = f"{title}\n\n{text}" if title else text
     curr = full_text
-    
+
     while curr:
         if len(curr) <= MAX_LEN:
             chunk = curr
@@ -110,7 +110,7 @@ async def _reply_long(update: Update, text: str, title: str = "") -> None:
             split_idx = curr.rfind("\n", 0, MAX_LEN)
             if split_idx == -1 or split_idx < 1000: # Se não houver newline ou for muito cedo
                 split_idx = MAX_LEN
-            
+
             chunk = curr[:split_idx]
             curr = curr[split_idx:].strip()
 
@@ -305,7 +305,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 # Lógica de Ferramentas
 # ──────────────────────────────────────────────────────────────────────────────
 
-async def _get_id_or_active(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Optional[str]:
+async def _get_id_or_active(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str | None:
     """Extrai ID do argumento ou do contexto ativo."""
     if context.args and len(context.args[0]) > 20:
         return context.args[0]
@@ -406,7 +406,7 @@ async def cmd_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             await client.artifacts.wait_for_completion(nb_id, task.task_id, timeout=900.0)
             path = await client.artifacts.download_quiz(nb_id, out_path, output_format="markdown")
 
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             content = f.read()
 
         # Deleta msg de espera e manda o conteúdo particionado
@@ -487,7 +487,7 @@ async def cmd_flashcards(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             await client.artifacts.wait_for_completion(nb_id, task.task_id, timeout=900.0)
             path = await client.artifacts.download_flashcards(nb_id, out_path, output_format="markdown")
 
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             content = f.read()
 
         await msg.delete()
@@ -524,7 +524,7 @@ async def cmd_infografico(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         out_path = os.path.join(context.bot_data["download_dir"], f"info_{nb_id}_{ts}.png")
         async with await _get_client() as client:
             task = await client.artifacts.generate_infographic(nb_id)
-            
+
             task_id = task.task_id
             if not task_id:
                 # Tentar encontrar um infográfico recém-criado como fallback (Google retorna null às vezes)

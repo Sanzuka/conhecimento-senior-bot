@@ -27,7 +27,7 @@ import logging
 import os
 import sys
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import httpx
 
@@ -35,7 +35,6 @@ import httpx
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src"))
 
 from notebooklm import NotebookLMClient
-from notebooklm.types import Source
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -93,12 +92,10 @@ async def search_fresh_sources(keywords: list[str], max_results: int = 5) -> lis
 
     # Monta query com os tópicos principais
     query = " ".join(keywords[:3])  # Usa até 3 keywords
-    query_encoded = query.replace(" ", "+")
 
     results = []
     try:
         # DuckDuckGo HTML scraping (sem rate limit restrito)
-        url = f"https://html.duckduckgo.com/html/?q={query_encoded}+site%3A*.com+OR+site%3A*.org&df=m"
         headers = {
             "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
         }
@@ -263,9 +260,9 @@ def format_telegram_report(reports: list[NotebookReport], dry_run: bool) -> str:
     """Formata o relatório final para envio no Telegram."""
     now = datetime.now().strftime("%d/%m/%Y %H:%M")
     mode = "🔍 DRY RUN (sem alterações)" if dry_run else "✅ Executado"
-    
+
     lines = [
-        f"📊 *Relatório de Atualização de Fontes*",
+        "📊 *Relatório de Atualização de Fontes*",
         f"⏰ {now} | {mode}",
         "",
     ]
@@ -281,6 +278,7 @@ def format_telegram_report(reports: list[NotebookReport], dry_run: bool) -> str:
         f"⚠️  Fontes desatualizadas: *{total_stale}*",
         f"🔄 Fontes refreshadas: *{total_refreshed}*",
         f"➕ Novas fontes adicionadas: *{total_new}*",
+        f"❌ Erros encontrados: *{total_errors}*",
         "",
         "━━━━━━━━━━━━━━━━━━━━",
     ]

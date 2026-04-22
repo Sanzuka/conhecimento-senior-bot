@@ -17,8 +17,8 @@ Comandos Telegram disponíveis:
     /reuniao <nome> → próxima reunião com este cliente
 """
 
-from .calendar_client import GoogleCalendarClient
 from .auth import CalendarAuth
+from .calendar_client import GoogleCalendarClient
 
 __version__ = "0.1.0"
 __all__ = ["GoogleCalendarClient", "CalendarAuth"]

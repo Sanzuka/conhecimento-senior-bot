@@ -1,7 +1,6 @@
 import asyncio
-import os
-import json
 from datetime import datetime
+
 from notebooklm import NotebookLMClient
 
 COMPANY_NAME = "UNIMARKA"
@@ -29,29 +28,29 @@ async def main():
         print("1. Creating Notebook...")
         nb = await client.notebooks.create(f"Meeting Prep - {COMPANY_NAME}")
         print(f"   Created Notebook ID: {nb.id}")
-        
+
         print("2. Injecting Company Profile text...")
         await client.sources.add_text(nb.id, f"{COMPANY_NAME} — Company Profile", PROFILE_TEXT, wait=True)
-        
+
         print("3. Adding URLs...")
         for url in URLS:
             try:
                 await client.sources.add_url(nb.id, url, wait=True)
             except Exception as e:
                 print(f"Skipping url {url} due to error: {e}")
-                
+
         print("4. Generating Briefing Document...")
         q01 = "Crie um documento de briefing executivo abrangente para preparação de reunião com estas seções exatas: 1) Visão Geral da Empresa (histórico, tamanho, liderança, finanças, modelo de negócios, produtos principais, principais clientes, desenvolvimentos recentes, contexto da reunião), 2) Cenário Competitivo (nomeie cada concorrente, a abordagem deles e a vantagem do cliente), 3) Oportunidade de Mercado (valores específicos em dinheiro, taxas de crescimento e iniciativas governamentais), 4) Principais Tópicos de Conversa (iniciadores de conversa numerados e acionáveis), 5) Tratamento de Objeções (formato de tabela com colunas de Objeção e Resposta), 6) Próximos Passos Recomendados (3 ações concretas de acompanhamento). IMPORTANTE: Responda obrigatoriamente em Português do Brasil."
         ans01 = await client.chat.ask(nb.id, q01)
         with open(f"{OUT_DIR}/01_briefing_doc.md", "w") as f:
             f.write(ans01.answer)
-            
+
         print("5. Generating Deep Research Report...")
         q02 = "Escreva um relatório de pesquisa profunda resumindo as macrotendências que afetam o setor desta empresa nos próximos 2 anos. Inclua uma tabela com as 10 fontes mais importantes descobertas, com colunas para o Nome da Fonte e Por Que Isso Importa. Em seguida, resuma os principais temas avaliados. IMPORTANTE: Responda obrigatoriamente em Português do Brasil."
         ans02 = await client.chat.ask(nb.id, q02)
         with open(f"{OUT_DIR}/02_deep_research_report.md", "w") as f:
             f.write(ans02.answer)
-            
+
         print("6. Generating Competitive Intelligence...")
         q03 = "Crie um guia rápido de inteligência competitiva ('cheat sheet') formatado como: 3 Principais Coisas a Saber (cada uma com um título em negrito, 3-4 pontos de evidência e uma recomendação 'Seu ângulo'), seguido por uma seção de 'Números de Mercado para Soltar na Conversa' listando 7-10 estatísticas específicas com valores e porcentagens. IMPORTANTE: Responda obrigatoriamente em Português do Brasil."
         ans03 = await client.chat.ask(nb.id, q03)

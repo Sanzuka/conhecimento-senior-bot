@@ -20,9 +20,8 @@ Uso como MCP Server (no mcp_config.json do Antigravity):
     }
 """
 
-import asyncio
-import os
 import logging
+import os
 
 from fastmcp import FastMCP
 

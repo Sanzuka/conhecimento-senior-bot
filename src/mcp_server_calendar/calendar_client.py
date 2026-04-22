@@ -9,7 +9,7 @@ Fornece métodos de alto nível para:
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone, date
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from googleapiclient.discovery import build
