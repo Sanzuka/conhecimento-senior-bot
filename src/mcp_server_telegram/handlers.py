@@ -2,19 +2,19 @@
 Handlers de comandos do bot Telegram para o NotebookLM.
 """
 
+import asyncio
+import html
 import logging
 import os
 import re
-import html
-import asyncio
 from datetime import datetime
-from typing import Optional
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
 from notebooklm import NotebookLMClient
+
 try:
     from duckduckgo_search import DDGS
 except ImportError:
@@ -36,6 +36,7 @@ __all__ = [
     "cmd_pesquisar",
     "cmd_addurl",
     "cmd_addtexto",
+    "cmd_caveman",
     "handle_callback",
     "handle_unknown",
 ]
@@ -44,9 +45,11 @@ __all__ = [
 # Utilitários Internos
 # ──────────────────────────────────────────────────────────────────────────────
 
+
 def _escape_html(text: str) -> str:
     """Escapa texto para HTML seguro no Telegram."""
     return html.escape(str(text))
+
 
 def _md_to_html(text: str) -> str:
     """Conversão simplificada de Markdown para HTML do Telegram com escape."""
@@ -57,21 +60,22 @@ def _md_to_html(text: str) -> str:
     t = _escape_html(text)
 
     # Negrito: **bold** ou __bold__
-    t = re.sub(r'\*\*(.*?)\*\*', r'<b>\1</b>', t)
-    t = re.sub(r'__(.*?)__', r'<b>\1</b>', t)
+    t = re.sub(r"\*\*(.*?)\*\*", r"<b>\1</b>", t)
+    t = re.sub(r"__(.*?)__", r"<b>\1</b>", t)
 
     # Itálico: *italic* ou _italic_ (ajustado para não exigir espaços)
-    t = re.sub(r'(?<!\*)\*(?!\*)(.*?)(?<!\*)\*(?!\*)', r'<i>\1</i>', t)
-    t = re.sub(r'(?<!_)\_(?!\_)(.*?)(?<!_)\_(?!\_)', r'<i>\1</i>', t)
+    t = re.sub(r"(?<!\*)\*(?!\*)(.*?)(?<!\*)\*(?!\*)", r"<i>\1</i>", t)
+    t = re.sub(r"(?<!_)\_(?!\_)(.*?)(?<!_)\_(?!\_)", r"<i>\1</i>", t)
 
     # Código: `code`
-    t = re.sub(r'`(.*?)`', r'<code>\1</code>', t)
+    t = re.sub(r"`(.*?)`", r"<code>\1</code>", t)
 
     # Listas
     t = t.replace("- ", "• ")
     t = t.replace("* ", "• ")
 
     return t
+
 
 def _truncate(text: str, max_len: int = 4000) -> str:
     """Função legada para truncar se necessário."""
@@ -85,22 +89,22 @@ def _truncate(text: str, max_len: int = 4000) -> str:
             truncated += f"</{tag}>"
     return truncated + "\n\n<b>... (truncado)</b>"
 
+
 async def _reply_long(update: Update, text: str, title: str = "") -> None:
     """Envia mensagens longas dividindo em partes de 4000 caracteres."""
     MAX_LEN = 4000
-    
+
     # Se couber em uma, manda normal
     if len(text) <= MAX_LEN:
         await update.effective_message.reply_text(
-            f"{title}\n\n{text}" if title else text,
-            parse_mode=ParseMode.HTML
+            f"{title}\n\n{text}" if title else text, parse_mode=ParseMode.HTML
         )
         return
 
     # Divide em chunks
     full_text = f"{title}\n\n{text}" if title else text
     curr = full_text
-    
+
     while curr:
         if len(curr) <= MAX_LEN:
             chunk = curr
@@ -108,9 +112,9 @@ async def _reply_long(update: Update, text: str, title: str = "") -> None:
         else:
             # Tenta quebrar em newline para ficar bonito
             split_idx = curr.rfind("\n", 0, MAX_LEN)
-            if split_idx == -1 or split_idx < 1000: # Se não houver newline ou for muito cedo
+            if split_idx == -1 or split_idx < 1000:  # Se não houver newline ou for muito cedo
                 split_idx = MAX_LEN
-            
+
             chunk = curr[:split_idx]
             curr = curr[split_idx:].strip()
 
@@ -125,15 +129,26 @@ async def _reply_long(update: Update, text: str, title: str = "") -> None:
                     curr = f"<{tag}>" + curr
 
         await update.effective_message.reply_text(chunk, parse_mode=ParseMode.HTML)
-        await asyncio.sleep(0.5) # Evita flood limit
+        await asyncio.sleep(0.5)  # Evita flood limit
+
+
+_CAVEMAN_SUFFIX = (
+    "\n\n[IMPORTANTE: Responda como um homem das cavernas. "
+    "Use frases curtíssimas. Gramática primitiva. Palavras simples. "
+    "Primeira pessoa: EU, MIM. Verbos no infinitivo. "
+    "Exemplo de estilo: 'EU APRENDER ISSO! COISA BOA! MUITO IMPORTANTE! UGH!']"
+)
+
 
 async def _get_client() -> NotebookLMClient:
     """Retorna cliente autenticado. Deve ser usado com 'async with'."""
     return await NotebookLMClient.from_storage()
 
+
 # ──────────────────────────────────────────────────────────────────────────────
 # Utilitário interno de listagem (sem FakeMsg hack)
 # ──────────────────────────────────────────────────────────────────────────────
+
 
 async def _render_notebook_list(target, context: ContextTypes.DEFAULT_TYPE) -> None:
     """
@@ -173,9 +188,11 @@ async def _render_notebook_list(target, context: ContextTypes.DEFAULT_TYPE) -> N
             parse_mode=ParseMode.HTML,
         )
 
+
 # ──────────────────────────────────────────────────────────────────────────────
 # Comandos de Sistema
 # ──────────────────────────────────────────────────────────────────────────────
+
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = update.effective_user
@@ -190,6 +207,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "💡 Use /ajuda para ver todos os comandos."
     )
     await update.message.reply_text(welcome, parse_mode=ParseMode.HTML)
+
 
 async def cmd_ajuda(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     help_text = (
@@ -206,9 +224,12 @@ async def cmd_ajuda(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "• /audio — Gera resumo em áudio\n"
         "• /quiz — Gera teste de conhecimento\n"
         "• /flashcards — Gera cartões de estudo\n"
-        "• /infografico — Gera imagem de resumo"
+        "• /infografico — Gera imagem de resumo\n\n"
+        "🦴 <b>Diversão</b>\n"
+        "• /caveman — Ativa/desativa modo homem das cavernas"
     )
     await update.message.reply_text(help_text, parse_mode=ParseMode.HTML)
+
 
 async def cmd_info(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     active_id = context.user_data.get("active_nb_id")
@@ -222,13 +243,16 @@ async def cmd_info(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             parse_mode=ParseMode.HTML,
         )
 
+
 # ──────────────────────────────────────────────────────────────────────────────
 # Navegação e Callbacks
 # ──────────────────────────────────────────────────────────────────────────────
 
+
 async def cmd_listar(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     msg = await update.message.reply_text("🔍 Buscando seus cadernos no NotebookLM...")
     await _render_notebook_list(msg, context)
+
 
 async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
@@ -301,15 +325,18 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         elif action == "info":
             await cmd_infografico(update, context)
 
+
 # ──────────────────────────────────────────────────────────────────────────────
 # Lógica de Ferramentas
 # ──────────────────────────────────────────────────────────────────────────────
 
-async def _get_id_or_active(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Optional[str]:
+
+async def _get_id_or_active(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str | None:
     """Extrai ID do argumento ou do contexto ativo."""
     if context.args and len(context.args[0]) > 20:
         return context.args[0]
     return context.user_data.get("active_nb_id")
+
 
 async def cmd_criar(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not context.args:
@@ -346,6 +373,7 @@ async def cmd_criar(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             parse_mode=ParseMode.HTML,
         )
 
+
 async def cmd_perguntar_alias(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     nb_id = await _get_id_or_active(update, context)
 
@@ -366,10 +394,14 @@ async def cmd_perguntar_alias(update: Update, context: ContextTypes.DEFAULT_TYPE
         )
         return
 
-    msg = await update.message.reply_text(
-        "🤔 <b>Consultando o conhecimento...</b>",
-        parse_mode=ParseMode.HTML,
+    caveman = context.user_data.get("caveman_mode", False)
+    if caveman:
+        question = question + _CAVEMAN_SUFFIX
+
+    thinking_msg = (
+        "🦴 <b>CAVEMAN PENSAR...</b>" if caveman else "🤔 <b>Consultando o conhecimento...</b>"
     )
+    msg = await update.message.reply_text(thinking_msg, parse_mode=ParseMode.HTML)
     try:
         async with await _get_client() as client:
             result = await client.chat.ask(nb_id, question)
@@ -384,6 +416,7 @@ async def cmd_perguntar_alias(update: Update, context: ContextTypes.DEFAULT_TYPE
             f"❌ Erro na resposta: <code>{_escape_html(str(e))}</code>",
             parse_mode=ParseMode.HTML,
         )
+
 
 async def cmd_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     nb_id = await _get_id_or_active(update, context)
@@ -406,7 +439,7 @@ async def cmd_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             await client.artifacts.wait_for_completion(nb_id, task.task_id, timeout=900.0)
             path = await client.artifacts.download_quiz(nb_id, out_path, output_format="markdown")
 
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             content = f.read()
 
         # Deleta msg de espera e manda o conteúdo particionado
@@ -415,9 +448,7 @@ async def cmd_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         # CORREÇÃO: usa 'with' para garantir fechamento do file handle
         with open(path, "rb") as doc_file:
             await update.effective_message.reply_document(
-                document=doc_file,
-                filename=f"quiz_{nb_id[:8]}.md",
-                caption="📄 Quiz em Markdown."
+                document=doc_file, filename=f"quiz_{nb_id[:8]}.md", caption="📄 Quiz em Markdown."
             )
 
         await msg.delete()
@@ -427,6 +458,7 @@ async def cmd_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             f"❌ Erro no Quiz: <code>{_escape_html(str(e))}</code>",
             parse_mode=ParseMode.HTML,
         )
+
 
 async def cmd_audio(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     nb_id = await _get_id_or_active(update, context)
@@ -444,7 +476,9 @@ async def cmd_audio(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         async with await _get_client() as client:
             task = await client.artifacts.generate_audio(nb_id)
             if not task.task_id:
-                await msg.edit_text("❌ O NotebookLM não iniciou a geração do áudio. Tente novamente em instantes.")
+                await msg.edit_text(
+                    "❌ O NotebookLM não iniciou a geração do áudio. Tente novamente em instantes."
+                )
                 return
             await client.artifacts.wait_for_completion(nb_id, task.task_id, timeout=900.0)
             path = await client.artifacts.download_audio(nb_id, out_path)
@@ -454,7 +488,7 @@ async def cmd_audio(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             await update.effective_message.reply_audio(
                 audio=audio_file,
                 title=f"Podcast - {context.user_data.get('active_nb_title', nb_id[:8])}",
-                caption="🎧 Podcast gerado!"
+                caption="🎧 Podcast gerado!",
             )
 
         await msg.delete()
@@ -465,6 +499,7 @@ async def cmd_audio(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             f"❌ Erro no Áudio: <code>{_escape_html(str(e))}</code>",
             parse_mode=ParseMode.HTML,
         )
+
 
 async def cmd_flashcards(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     nb_id = await _get_id_or_active(update, context)
@@ -482,12 +517,16 @@ async def cmd_flashcards(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         async with await _get_client() as client:
             task = await client.artifacts.generate_flashcards(nb_id)
             if not task.task_id:
-                await msg.edit_text("❌ Falha ao iniciar geração dos Flashcards. Verifique se o caderno contém fontes válidas.")
+                await msg.edit_text(
+                    "❌ Falha ao iniciar geração dos Flashcards. Verifique se o caderno contém fontes válidas."
+                )
                 return
             await client.artifacts.wait_for_completion(nb_id, task.task_id, timeout=900.0)
-            path = await client.artifacts.download_flashcards(nb_id, out_path, output_format="markdown")
+            path = await client.artifacts.download_flashcards(
+                nb_id, out_path, output_format="markdown"
+            )
 
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             content = f.read()
 
         await msg.delete()
@@ -495,9 +534,7 @@ async def cmd_flashcards(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         # CORREÇÃO: usa 'with' para garantir fechamento do file handle
         with open(path, "rb") as doc_file:
             await update.effective_message.reply_document(
-                document=doc_file,
-                filename=f"flashcards_{nb_id[:8]}.md",
-                caption="📄 Flashcards."
+                document=doc_file, filename=f"flashcards_{nb_id[:8]}.md", caption="📄 Flashcards."
             )
 
         await msg.delete()
@@ -508,6 +545,7 @@ async def cmd_flashcards(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             f"❌ Erro nos Flashcards: <code>{_escape_html(str(e))}</code>",
             parse_mode=ParseMode.HTML,
         )
+
 
 async def cmd_infografico(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     nb_id = await _get_id_or_active(update, context)
@@ -524,11 +562,13 @@ async def cmd_infografico(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         out_path = os.path.join(context.bot_data["download_dir"], f"info_{nb_id}_{ts}.png")
         async with await _get_client() as client:
             task = await client.artifacts.generate_infographic(nb_id)
-            
+
             task_id = task.task_id
             if not task_id:
                 # Tentar encontrar um infográfico recém-criado como fallback (Google retorna null às vezes)
-                await msg.edit_text("⏳ Geração iniciada, mas o ID não foi retornado. Buscando na lista...")
+                await msg.edit_text(
+                    "⏳ Geração iniciada, mas o ID não foi retornado. Buscando na lista..."
+                )
                 await asyncio.sleep(8)
                 arts = await client.artifacts.list_infographics(nb_id)
                 if arts:
@@ -554,6 +594,7 @@ async def cmd_infografico(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             parse_mode=ParseMode.HTML,
         )
 
+
 async def cmd_pesquisar(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not context.args:
         await update.message.reply_text(
@@ -569,7 +610,9 @@ async def cmd_pesquisar(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     )
     try:
         if not DDGS:
-            await msg.edit_text("❌ Recurso de pesquisa não disponível (biblioteca duckduckgo-search faltando).")
+            await msg.edit_text(
+                "❌ Recurso de pesquisa não disponível (biblioteca duckduckgo-search faltando)."
+            )
             return
 
         with DDGS() as ddgs:
@@ -607,6 +650,7 @@ async def cmd_pesquisar(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             parse_mode=ParseMode.HTML,
         )
 
+
 async def cmd_addurl(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     nb_id = await _get_id_or_active(update, context)
     if not nb_id:
@@ -634,6 +678,7 @@ async def cmd_addurl(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             f"❌ Erro: <code>{_escape_html(str(e))}</code>",
             parse_mode=ParseMode.HTML,
         )
+
 
 async def cmd_addtexto(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     nb_id = await _get_id_or_active(update, context)
@@ -663,6 +708,24 @@ async def cmd_addtexto(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             f"❌ Erro ao salvar: <code>{_escape_html(str(e))}</code>",
             parse_mode=ParseMode.HTML,
         )
+
+
+async def cmd_caveman(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    current = context.user_data.get("caveman_mode", False)
+    context.user_data["caveman_mode"] = not current
+
+    if context.user_data["caveman_mode"]:
+        await update.message.reply_text(
+            "🦴 <b>MODO CAVERNA ATIVADO!</b>\n\nUGH! EU RESPONDER AGORA! PERGUNTAR COM /p!",
+            parse_mode=ParseMode.HTML,
+        )
+    else:
+        await update.message.reply_text(
+            "🎩 <b>Modo civilizado restaurado.</b>\n\n"
+            "O assistente voltará a responder de forma elaborada.",
+            parse_mode=ParseMode.HTML,
+        )
+
 
 async def handle_unknown(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text("❓ Comando não reconhecido. Use /ajuda para ver as opções.")

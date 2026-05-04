@@ -20,15 +20,15 @@ Uso como MCP Server (no mcp_config.json do Antigravity):
     }
 """
 
-import asyncio
-import os
 import logging
+import os
 
 from fastmcp import FastMCP
 
 logger = logging.getLogger(__name__)
 
 mcp = FastMCP("Telegram Notifier")
+
 
 # ── Utilitário: pega o primeiro user_id autorizado como destinatário padrão ────
 def _default_user_id() -> int:

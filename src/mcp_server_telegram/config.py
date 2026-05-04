@@ -21,8 +21,7 @@ class BotConfig:
         token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
         if not token:
             raise ValueError(
-                "TELEGRAM_BOT_TOKEN não definida. "
-                "Obtenha um token em https://t.me/BotFather"
+                "TELEGRAM_BOT_TOKEN não definida. Obtenha um token em https://t.me/BotFather"
             )
 
         raw_ids = os.environ.get("ALLOWED_USER_IDS", "").strip()
@@ -35,11 +34,11 @@ class BotConfig:
 
         try:
             allowed_ids = [int(uid.strip()) for uid in raw_ids.split(",") if uid.strip()]
-        except ValueError:
+        except ValueError as exc:
             raise ValueError(
                 f"ALLOWED_USER_IDS contém valores inválidos: '{raw_ids}'. "
                 "Use apenas números inteiros separados por vírgula."
-            )
+            ) from exc
 
         if not allowed_ids:
             raise ValueError("ALLOWED_USER_IDS está vazia após parse.")
