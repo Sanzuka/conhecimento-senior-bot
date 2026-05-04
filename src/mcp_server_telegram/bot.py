@@ -2,25 +2,26 @@
 Classe principal do bot Telegram para o NotebookLM.
 """
 
-import logging
 import html
+import logging
+from collections.abc import Callable
 from functools import wraps
-from typing import Callable
 
 from telegram import Update
 from telegram.ext import (
     Application,
+    CallbackQueryHandler,
     CommandHandler,
     ContextTypes,
     MessageHandler,
-    CallbackQueryHandler,
     filters,
 )
 
-from .config import BotConfig
 from . import handlers
+from .config import BotConfig
 
 logger = logging.getLogger(__name__)
+
 
 def require_auth(config: BotConfig) -> Callable:
     def decorator(handler_func: Callable) -> Callable:
@@ -42,8 +43,11 @@ def require_auth(config: BotConfig) -> Callable:
                 error_msg = f"❌ Ocorreu um erro interno: <code>{html.escape(str(e))}</code>"
                 if update.effective_message:
                     await update.effective_message.reply_text(error_msg, parse_mode="HTML")
+
         return wrapper
+
     return decorator
+
 
 class TelegramNotebookBot:
     def __init__(self, config: BotConfig) -> None:
@@ -59,20 +63,21 @@ class TelegramNotebookBot:
 
         # Mapeamento de comandos para funções no módulo handlers
         commands = [
-            ("start",       handlers.cmd_start),
-            ("ajuda",       handlers.cmd_ajuda),
-            ("listar",      handlers.cmd_listar),
-            ("criar",       handlers.cmd_criar),
-            ("info",        handlers.cmd_info),
-            ("p",           handlers.cmd_perguntar_alias),
-            ("perguntar",   handlers.cmd_perguntar_alias),
-            ("addurl",      handlers.cmd_addurl),
-            ("addtexto",    handlers.cmd_addtexto),
-            ("audio",       handlers.cmd_audio),
-            ("quiz",        handlers.cmd_quiz),
-            ("flashcards",  handlers.cmd_flashcards),
+            ("start", handlers.cmd_start),
+            ("ajuda", handlers.cmd_ajuda),
+            ("listar", handlers.cmd_listar),
+            ("criar", handlers.cmd_criar),
+            ("info", handlers.cmd_info),
+            ("p", handlers.cmd_perguntar_alias),
+            ("perguntar", handlers.cmd_perguntar_alias),
+            ("addurl", handlers.cmd_addurl),
+            ("addtexto", handlers.cmd_addtexto),
+            ("audio", handlers.cmd_audio),
+            ("quiz", handlers.cmd_quiz),
+            ("flashcards", handlers.cmd_flashcards),
             ("infografico", handlers.cmd_infografico),
-            ("pesquisar",   handlers.cmd_pesquisar),
+            ("pesquisar", handlers.cmd_pesquisar),
+            ("caveman", handlers.cmd_caveman),
         ]
 
         for command_name, handler_func in commands:
@@ -83,7 +88,7 @@ class TelegramNotebookBot:
 
         # Handler para comandos desconhecidos
         app.add_handler(MessageHandler(filters.COMMAND, self._wrap(handlers.handle_unknown)))
-        
+
         return app
 
     def run(self) -> None:
