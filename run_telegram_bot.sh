@@ -11,8 +11,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 # ── Variáveis de Ambiente ───────────────────────────────────────────────────
-export TELEGRAM_BOT_TOKEN="8739597790:AAEJFWApgIPbT01_89-F7eLYJw6Cg0or1eo"
-export ALLOWED_USER_IDS="834367643"
+# ── Segredos: vêm do ambiente ou de um arquivo .env local (fora do git) ──────
+# Veja .env.example. Nunca escreva o token direto neste arquivo.
+if [ -f "$SCRIPT_DIR/.env" ]; then set -a; . "$SCRIPT_DIR/.env"; set +a; fi
+: "${TELEGRAM_BOT_TOKEN:?Defina TELEGRAM_BOT_TOKEN no ambiente ou no arquivo .env (veja .env.example)}"
+: "${ALLOWED_USER_IDS:?Defina ALLOWED_USER_IDS no ambiente ou no arquivo .env (veja .env.example)}"
+export TELEGRAM_BOT_TOKEN ALLOWED_USER_IDS
 export PYTHONPATH="./src"
 
 # Diretório para salvar arquivos gerados (opcional)

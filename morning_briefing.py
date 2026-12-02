@@ -30,12 +30,16 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger(__name__)
 
 BRAZIL_TZ = ZoneInfo("America/Sao_Paulo")
-BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "8739597790:AAEJFWApgIPbT01_89-F7eLYJw6Cg0or1eo")
-TELEGRAM_USER_ID = int(os.environ.get("ALLOWED_USER_IDS", "834367643").split(",")[0])
+BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+_ALLOWED_IDS = os.environ.get("ALLOWED_USER_IDS", "").strip()
+TELEGRAM_USER_ID = int(_ALLOWED_IDS.split(",")[0]) if _ALLOWED_IDS else None
 
 
 async def send_telegram(message: str) -> bool:
     """Envia mensagem via Telegram."""
+    if not BOT_TOKEN or TELEGRAM_USER_ID is None:
+        logger.warning("TELEGRAM_BOT_TOKEN ou ALLOWED_USER_IDS não configurados — pulando envio")
+        return False
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             resp = await client.post(

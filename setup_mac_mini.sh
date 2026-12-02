@@ -47,8 +47,13 @@ PLIST_NAME="com.$CURRENT_USER.notebooklm-telegram-bot"
 PLIST_PATH="$HOME/Library/LaunchAgents/$PLIST_NAME.plist"
 
 # Configurações do bot
-BOT_TOKEN="8739597790:AAEJFWApgIPbT01_89-F7eLYJw6Cg0or1eo"
-ALLOWED_IDS="834367643"
+# ── Segredos: vêm do ambiente ou de um arquivo .env local (fora do git) ──────
+# Veja .env.example. Nunca escreva o token direto neste arquivo.
+if [ -f "$PROJECT_DIR/.env" ]; then set -a; . "$PROJECT_DIR/.env"; set +a; fi
+: "${TELEGRAM_BOT_TOKEN:?Defina TELEGRAM_BOT_TOKEN no ambiente ou no arquivo .env (veja .env.example)}"
+: "${ALLOWED_USER_IDS:?Defina ALLOWED_USER_IDS no ambiente ou no arquivo .env (veja .env.example)}"
+BOT_TOKEN="$TELEGRAM_BOT_TOKEN"
+ALLOWED_IDS="$ALLOWED_USER_IDS"
 
 info "Usuário detectado: $CURRENT_USER"
 info "Projeto: $PROJECT_DIR"
