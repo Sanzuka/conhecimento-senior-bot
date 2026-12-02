@@ -41,9 +41,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger(__name__)
 
 # ── Configuração ──────────────────────────────────────────────────────────────
-BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "8739597790:AAEJFWApgIPbT01_89-F7eLYJw6Cg0or1eo")
-ALLOWED_USER_IDS = os.environ.get("ALLOWED_USER_IDS", "834367643")
-TELEGRAM_USER_ID = int(ALLOWED_USER_IDS.split(",")[0])
+BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+ALLOWED_USER_IDS = os.environ.get("ALLOWED_USER_IDS", "").strip()
+TELEGRAM_USER_ID = int(ALLOWED_USER_IDS.split(",")[0]) if ALLOWED_USER_IDS else None
 
 # Fontes com mais de X dias são candidatas a busca de conteúdo mais novo
 STALE_DAYS_THRESHOLD = 30
@@ -312,8 +312,8 @@ def format_telegram_report(reports: list[NotebookReport], dry_run: bool) -> str:
 # ── Envio Telegram ────────────────────────────────────────────────────────────
 async def notify_telegram(message: str) -> None:
     """Envia mensagem de notificação via Telegram."""
-    if not BOT_TOKEN or BOT_TOKEN == "":
-        logger.warning("TELEGRAM_BOT_TOKEN não configurado — pulando notificação")
+    if not BOT_TOKEN or TELEGRAM_USER_ID is None:
+        logger.warning("TELEGRAM_BOT_TOKEN ou ALLOWED_USER_IDS não configurados — pulando notificação")
         return
 
     try:

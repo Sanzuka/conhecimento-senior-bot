@@ -14,6 +14,12 @@ warn() { echo -e "${YELLOW}⚠️  $1${NC}"; }
 step() { echo -e "\n${BOLD}${BLUE}▶ $1${NC}"; }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# ── Segredos: vêm do ambiente ou de um arquivo .env local (fora do git) ──────
+# Veja .env.example. Nunca escreva o token direto neste arquivo.
+if [ -f "$SCRIPT_DIR/.env" ]; then set -a; . "$SCRIPT_DIR/.env"; set +a; fi
+: "${TELEGRAM_BOT_TOKEN:?Defina TELEGRAM_BOT_TOKEN no ambiente ou no arquivo .env (veja .env.example)}"
+: "${ALLOWED_USER_IDS:?Defina ALLOWED_USER_IDS no ambiente ou no arquivo .env (veja .env.example)}"
 CONFIG_DIR="$HOME/.config/notebooklm-calendar"
 PYTHON="$SCRIPT_DIR/.venv/bin/python3"
 PYTHONPATH="$SCRIPT_DIR/src"
@@ -116,9 +122,9 @@ cat > "$PLIST_PATH" << EOF
         <key>PYTHONPATH</key>
         <string>${SCRIPT_DIR}/src</string>
         <key>TELEGRAM_BOT_TOKEN</key>
-        <string>8739597790:AAEJFWApgIPbT01_89-F7eLYJw6Cg0or1eo</string>
+        <string>${TELEGRAM_BOT_TOKEN}</string>
         <key>ALLOWED_USER_IDS</key>
-        <string>834367643</string>
+        <string>${ALLOWED_USER_IDS}</string>
         <key>HOME</key>
         <string>${HOME}</string>
     </dict>
@@ -155,8 +161,8 @@ echo ""
 read -r -p "📱 Enviar briefing de teste no Telegram agora? (s/n): " resp
 if [[ "$resp" =~ ^[Ss]$ ]]; then
     PYTHONPATH="$PYTHONPATH" \
-    TELEGRAM_BOT_TOKEN="8739597790:AAEJFWApgIPbT01_89-F7eLYJw6Cg0or1eo" \
-    ALLOWED_USER_IDS="834367643" \
+    TELEGRAM_BOT_TOKEN="${TELEGRAM_BOT_TOKEN}" \
+    ALLOWED_USER_IDS="${ALLOWED_USER_IDS}" \
     "$PYTHON" "$SCRIPT_DIR/morning_briefing.py"
 fi
 
